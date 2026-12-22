@@ -15,23 +15,30 @@ Inline = {
             json = JSON.parse(json)
 
             Inline.displayed = json[0] === '0' ? true : false;
-            var width = json['1'];
-            var height = json['2'];
+            var width = parseInt(json['1'], 10);
+            var height = parseInt(json['2'], 10);
+            Inline.width = (!isNaN(width) && width > 0) ? width : 500;
+            Inline.height = (!isNaN(height) && height > 0) ? height : 500;
             Inline.display()
             Inline.changeWidth()
             Inline.changeHeight()
-            console.log(json)
-            Inline.width = width
-            Inline.height = height
         }
 
 
         $(document).on('click', '.mass-download', function () {
             var report_id = $(this).data('report-id');
             var field = $(this).data('field');
-            var file_name = $("#field-" + field).val();
+            var file_name = $(document.getElementById('field-' + field)).val() || '';
 
-            var win = window.open(Inline.massDownloadURL + '&field=' + field + '&report_id=' + report_id + '&file_name=' + file_name, '_blank');
+            var sep = Inline.massDownloadURL.indexOf('?') === -1 ? '?' : '&';
+            var win = window.open(
+                Inline.massDownloadURL + sep
+                + 'field=' + encodeURIComponent(field)
+                + '&report_id=' + encodeURIComponent(report_id)
+                + '&file_name=' + encodeURIComponent(file_name),
+                '_blank',
+                'noopener,noreferrer'
+            );
             if (win) {
                 //Browser has allowed it to be opened
                 win.focus();
@@ -60,10 +67,14 @@ Inline = {
     },
     injectOptions: function () {
         var checked = Inline.displayed === false ? 'checked' : '';
+        var safeWidth = parseInt(Inline.width, 10);
+        var safeHeight = parseInt(Inline.height, 10);
+        safeWidth = (!isNaN(safeWidth) && safeWidth > 0) ? safeWidth : 500;
+        safeHeight = (!isNaN(safeHeight) && safeHeight > 0) ? safeHeight : 500;
 
         Inline.display()
 
-        $('<div class="flexigrid"></div><div class="mDiv"><table id="objects-option-table"><thead><tr><th colspan="2" style="background-color: gray"><strong>Objects Options</strong></th></tr></thead><tbody><tr><td colspan="2"><input type="checkbox" ' + checked + ' name="display-objects" class="display-objects"> Hide Objects </td></tr><tr><td><div>Images/Objects Width: </div></td><td><input name="objects-width" id="objects-width" value="' + Inline.width + '">px</td></tr><tr><td>Objects Height: </td><td><input name="objects-height" id="objects-height" value="' + Inline.height + '">px</td></tr></tbody></table>').insertAfter("#this_report_title").find('#objects-option-table').css('border', '1px solid #ddd').find('tr').css('border', '1px solid #ddd');
+        $('<div class="flexigrid"></div><div class="mDiv"><table id="objects-option-table"><thead><tr><th colspan="2" style="background-color: gray"><strong>Objects Options</strong></th></tr></thead><tbody><tr><td colspan="2"><input type="checkbox" ' + checked + ' name="display-objects" class="display-objects"> Hide Objects </td></tr><tr><td><div>Images/Objects Width: </div></td><td><input name="objects-width" id="objects-width" value="' + safeWidth + '">px</td></tr><tr><td>Objects Height: </td><td><input name="objects-height" id="objects-height" value="' + safeHeight + '">px</td></tr></tbody></table>').insertAfter("#this_report_title").find('#objects-option-table').css('border', '1px solid #ddd').find('tr').css('border', '1px solid #ddd');
         $(document).on('click', '.display-objects', function () {
             Inline.displayed = $('.display-objects:checked').length === 1 ? false : true
             Inline.display();
@@ -137,29 +148,54 @@ Inline = {
         var header_selector = "#report_table > thead > tr > th"
         var usleep = 0;
 
-        var last_row = '<table><tr><td colspan="3"><div><strong>You can append record values to the downloaded file name using REDCap smart variables.</strong></div></td></tr>';
-        var count = $(header_selector).length
+        var $table = $('<table>').append(
+            $('<tr>').append(
+                $('<td>', {colspan: 3}).append(
+                    $('<div>').append(
+                        $('<strong>').text('You can append record values to the downloaded file name using REDCap smart variables.')
+                    )
+                )
+            )
+        );
+        var count = $(header_selector).length;
         // add mass download button
-        $(header_selector).each(function (i) {
-//            console.log(Inline.fields.includes($(this).text()))
+        $(header_selector).each(function () {
+            var fieldName = $(this).find('div.rpthdr').text();
+            var fieldLabel = $(this).clone().children().remove().end().text();
             // this field has INLINE tag
-            if (Inline.fields.includes($(this).find('div.rpthdr').text())) {
-                //$(this).after('<div style="z-index: 99999999"><button class="mass-download" data-field="'+$(this).text()+'" data-report-id="'+Inline.reportId+'">Download All Objects</button></div>')
-
-
-                last_row += '<tr><td>' + $(this).clone().children().remove().end().text() + ': </td><td><input type="text" name="field-' + $(this).find('div.rpthdr').text() + '" id="field-' + $(this).find('div.rpthdr').text() + '" value="[' + Inline.primaryKey + ']_"> </td><td><button class="mass-download" data-field="' + $(this).find('div.rpthdr').text() + '" data-report-id="' + Inline.reportId + '">Download All ' + $(this).clone().children().remove().end().text() + '</button></td></tr>';
+            if (Inline.fields.includes(fieldName)) {
+                var $tr = $('<tr>').append(
+                    $('<td>').text(fieldLabel + ': '),
+                    $('<td>').append(
+                        $('<input>', {
+                            type: 'text',
+                            name: 'field-' + fieldName,
+                            id: 'field-' + fieldName,
+                            value: '[' + Inline.primaryKey + ']_'
+                        })
+                    ),
+                    $('<td>').append(
+                        $('<button>', {
+                            type: 'button',
+                            'class': 'mass-download',
+                            'data-field': fieldName,
+                            'data-report-id': Inline.reportId
+                        }).text('Download All ' + fieldLabel)
+                    )
+                );
+                $table.append($tr);
             }
             if (!--count) {
-                last_row += '</table>';
-                $('#this_report_title').before(last_row);
+                $('#this_report_title').before($table);
             }
-        })
+        });
         // Loop through one or more images to embed
         $(selector).each(function () {
             // pattern to remove extra text from url
             var regex = /.*window.open\(\'|\'\,\'_blank\'\);/gm;
             // Attributes
-            var src = $(this).attr('onclick').replace('DataEntry/file_download.php', 'DataEntry/image_view.php')
+            var onclickAttr = $(this).attr('onclick') || '';
+            var src = onclickAttr.replace('DataEntry/file_download.php', 'DataEntry/image_view.php')
                 .replace('DataEntry%2Ffile_download.php', 'DataEntry%2Fimage_view.php').replace(regex, ''); // Change to image_view.php
 
             src += "&usleep=" + usleep;
@@ -187,29 +223,48 @@ Inline = {
             // var width = (dim.length > 0) ? "width:" + dim[0] + (isNumeric(dim[0]) ? "px" : "") + ";" : "";
             // var height = (dim.length > 1) ? "height:" + dim[1] + (isNumeric(dim[1]) ? "px" : "") + ";" : "";
             // Decide action to take
-            var width = 'width: ' + Inline.width + 'px'
-            var maxwidth = '800px'
+            var safeWidth = parseInt(Inline.width, 10);
+            var safeHeight = parseInt(Inline.height, 10);
+            safeWidth = (!isNaN(safeWidth) && safeWidth > 0) ? safeWidth : 500;
+            safeHeight = (!isNaN(safeHeight) && safeHeight > 0) ? safeHeight : 500;
+            var widthCss = safeWidth + 'px';
+            var maxwidthCss = '800px';
             var action = true;
-            if ($(this).css('display') == 'none' || (!isImage && !isPdf)) {
+            var safeSrc = /^(https?:\/\/|\/(?!\/)|index\.php|DataEntry\/)/i.test(src) ? src : '';
+            if ($(this).css('display') == 'none' || (!isImage && !isPdf) || !safeSrc) {
                 // If file was removed, then remove embedded image too
                 $(this).parent().find('.file-upload-inline').remove();
                 action = false;
             } else if ((isPdf && td.find('iframe.file-upload-inline').length) || (isImage && td.find('img.file-upload-inline').length)) {
                 // Update src attribute if embedded PDF/image already exists on page
-                td.find('object.file-upload-inline').attr('data', src);
-                td.find('iframe.file-upload-inline, img.file-upload-inline').attr('src', src);
+                td.find('object.file-upload-inline').attr('data', safeSrc);
+                td.find('iframe.file-upload-inline, img.file-upload-inline').attr('src', safeSrc);
                 td.find('img.file-upload-inline').attr('alt', filename);
             } else if (isPdf) {
                 // Remove in case already existed as other tag type
                 $(this).parent().find('.file-upload-inline').remove();
                 // Add iframe for embedded PDF
-                var height = "height: " + Inline.height + "px;";
-                $(this).before("<object data='" + src + "' class='file-upload-inline' type='application/pdf' style='" + width + ";" + height + ";max-width:" + maxwidth + "px;'><iframe class='file-upload-inline' src='" + src + "' style='width:100%;border:none;max-width:" + maxwidth + "px;" + height + "'></iframe></object>");
+                var heightCss = safeHeight + 'px';
+                var $iframe = $('<iframe>', {
+                    'class': 'file-upload-inline',
+                    src: safeSrc
+                }).css({width: '100%', border: 'none', maxWidth: maxwidthCss, height: heightCss});
+                var $obj = $('<object>', {
+                    data: safeSrc,
+                    'class': 'file-upload-inline',
+                    type: 'application/pdf'
+                }).css({width: widthCss, height: heightCss, maxWidth: maxwidthCss}).append($iframe);
+                $(this).before($obj);
             } else if (isImage) {
                 // Remove in case already existed as other tag type
                 $(this).parent().find('.file-upload-inline').remove();
                 // Add img tag for embedded image
-                $(this).before('<img src="' + src + '" class="file-upload-inline" style="' + width + ';max-width:' + maxwidth + 'px;" alt="' + htmlspecialchars(filename) + '">');
+                var $img = $('<img>', {
+                    src: safeSrc,
+                    'class': 'file-upload-inline',
+                    alt: filename
+                }).css({width: widthCss, maxWidth: maxwidthCss});
+                $(this).before($img);
             } else {
                 action = false;
             }
