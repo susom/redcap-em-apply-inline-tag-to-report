@@ -240,6 +240,23 @@ class InlineTagInReport extends \ExternalModules\AbstractExternalModule
         $zip = new ZipArchive();
         $this->setZipFolder($zip);
         $zipOpened = false;
+        $cleanedUp = false;
+        $prevIgnoreAbort = ignore_user_abort(true);
+
+        $cleanup = function () use (&$zip, &$zipOpened, &$fileName, &$cleanedUp) {
+            if ($cleanedUp) {
+                return;
+            }
+            $cleanedUp = true;
+            if ($zipOpened && $zip instanceof ZipArchive) {
+                $zip->close();
+                $zipOpened = false;
+            }
+            if (is_string($fileName) && $fileName !== '' && is_file($fileName)) {
+                @unlink($fileName);
+            }
+        };
+        register_shutdown_function($cleanup);
 
         try {
             if ($zip->open($fileName, ZipArchive::CREATE | ZipArchive::EXCL) !== true) {
@@ -333,12 +350,8 @@ class InlineTagInReport extends \ExternalModules\AbstractExternalModule
             }
             $this->downloadZipFile($fileName, 'files.zip');
         } finally {
-            if ($zipOpened) {
-                $zip->close();
-            }
-            if (is_string($fileName) && $fileName !== '' && is_file($fileName)) {
-                @unlink($fileName);
-            }
+            $cleanup();
+            ignore_user_abort($prevIgnoreAbort);
         }
     }
 

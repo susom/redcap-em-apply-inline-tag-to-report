@@ -19,9 +19,7 @@ Inline = {
             var height = parseInt(json['2'], 10);
             Inline.width = (!isNaN(width) && width > 0) ? width : 500;
             Inline.height = (!isNaN(height) && height > 0) ? height : 500;
-            Inline.display()
-            Inline.changeWidth()
-            Inline.changeHeight()
+            Inline.display();
         }
 
 
@@ -31,7 +29,8 @@ Inline = {
             var file_name = $(document.getElementById('field-' + field)).val() || '';
 
             var sep = Inline.massDownloadURL.indexOf('?') === -1 ? '?' : '&';
-            var win = window.open(
+            // noopener always causes window.open to return null, so do not alert on a null handle.
+            window.open(
                 Inline.massDownloadURL + sep
                 + 'field=' + encodeURIComponent(field)
                 + '&report_id=' + encodeURIComponent(report_id)
@@ -39,13 +38,6 @@ Inline = {
                 '_blank',
                 'noopener,noreferrer'
             );
-            if (win) {
-                //Browser has allowed it to be opened
-                win.focus();
-            } else {
-                //Browser has blocked it
-                alert('Please allow popups for this website');
-            }
         });
 
         $(document).on({
@@ -95,13 +87,27 @@ Inline = {
         setCookie('report_config' + Inline.reportId, json_str);
     },
     changeHeight: function () {
-        Inline.height = $("#objects-height").val();
-        $("#report_table > tbody > tr > td").find('object').css('height', Inline.height);
+        var $heightInput = $("#objects-height");
+        if (!$heightInput.length) {
+            return;
+        }
+        var parsed = parseInt($heightInput.val(), 10);
+        if (!isNaN(parsed) && parsed > 0) {
+            Inline.height = parsed;
+            $("#report_table > tbody > tr > td").find('object').css('height', Inline.height);
+        }
     },
     changeWidth: function () {
-        Inline.width = $("#objects-width").val();
-        $("#report_table > tbody > tr > td").find('img').css('width', Inline.width);
-        $("#report_table > tbody > tr > td").find('object').css('width', Inline.width);
+        var $widthInput = $("#objects-width");
+        if (!$widthInput.length) {
+            return;
+        }
+        var parsed = parseInt($widthInput.val(), 10);
+        if (!isNaN(parsed) && parsed > 0) {
+            Inline.width = parsed;
+            $("#report_table > tbody > tr > td").find('img').css('width', Inline.width);
+            $("#report_table > tbody > tr > td").find('object').css('width', Inline.width);
+        }
     },
     display: function () {
         //console.log(Inline.displayed)
@@ -250,10 +256,9 @@ Inline = {
                     src: safeSrc
                 }).css({width: '100%', border: 'none', maxWidth: maxwidthCss, height: heightCss});
                 var $obj = $('<object>', {
-                    data: safeSrc,
                     'class': 'file-upload-inline',
                     type: 'application/pdf'
-                }).css({width: widthCss, height: heightCss, maxWidth: maxwidthCss}).append($iframe);
+                }).attr('data', safeSrc).css({width: widthCss, height: heightCss, maxWidth: maxwidthCss}).append($iframe);
                 $(this).before($obj);
             } else if (isImage) {
                 // Remove in case already existed as other tag type
