@@ -184,7 +184,7 @@ class InlineTagInReport extends \ExternalModules\AbstractExternalModule
         if ($formName === '') {
             return false;
         }
-        if ((int)($userRights['forms'][$formName] ?? 0) <= 0) {
+        if (!self::canViewForm($userRights, $formName)) {
             return false;
         }
         $hasFormsExport = isset($userRights['forms_export']) && is_array($userRights['forms_export']);
@@ -193,6 +193,15 @@ class InlineTagInReport extends \ExternalModules\AbstractExternalModule
             : (int)($userRights['data_export_tool'] ?? 0);
         // Raw uploaded files and filename labels require Full Data Set export rights (1).
         return $exportRight === 1;
+    }
+
+    /** Any access to a form. REDCap stores 128 for "no access" and higher values for access since the per-form delete right exists; 0 to 3 are the old values. */
+    private static function canViewForm(array $rights, $form)
+    {
+        $right = $rights['forms'][$form] ?? '';
+        return method_exists('\UserRights', 'hasDataViewingRights')
+            ? !\UserRights::hasDataViewingRights($right, 'no-access')
+            : in_array((string) $right, ['1', '2', '3'], true);
     }
 
     /**
@@ -295,6 +304,7 @@ class InlineTagInReport extends \ExternalModules\AbstractExternalModule
             }
 
             $usedNames = array();
+            $nextSuffix = array(); // next number to try per name, so many files with one name stay fast
             foreach ($report as $id => $events) {
                 if (!is_array($events) || !isset($records[$id]) || !is_array($records[$id])) {
                     continue;
@@ -329,7 +339,7 @@ class InlineTagInReport extends \ExternalModules\AbstractExternalModule
                         $prefix = $this->replaceRecordLabels($outputFileFormat, $records[$id][$eventId], $allowedLabelFields);
                         $entryBase = $this->sanitizeZipEntryName(($prefix !== false ? $prefix : '') . (string)$field);
                         $entryName = $entryBase;
-                        $suffix = 1;
+                        $suffix = $nextSuffix[$entryBase] ?? 1;
                         while (isset($usedNames[$entryName])) {
                             $ext = pathinfo($entryBase, PATHINFO_EXTENSION);
                             $stem = pathinfo($entryBase, PATHINFO_FILENAME);
@@ -337,6 +347,7 @@ class InlineTagInReport extends \ExternalModules\AbstractExternalModule
                             $suffix++;
                         }
                         $usedNames[$entryName] = true;
+                        $nextSuffix[$entryBase] = $suffix;
                         $zip->addFromString('files/' . $entryName, $content[2]);
                     }
                 }
